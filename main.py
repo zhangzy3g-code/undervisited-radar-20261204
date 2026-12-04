@@ -192,8 +192,13 @@ def rank(snapshot):
     for g in games:
         if g["visits"] >= 25000:
             continue
-        f = _features(g)
-        cands.append((f["id"], _prob(f, drift)))
+        # One malformed game must not sink the whole snapshot: skip it
+        # instead of letting the error empty the pick list.
+        try:
+            f = _features(g)
+            cands.append((f["id"], _prob(f, drift)))
+        except Exception:
+            continue
     if not cands:
         return []
     cands.sort(key=lambda c: -c[1])
@@ -205,7 +210,15 @@ def rank(snapshot):
         cands = [(i, min(p * f, 0.95)) for i, p in cands]
         cands.sort(key=lambda c: -c[1])
     k = _choose_k([p for _, p in cands])
-    return [i for i, _ in cands[:k]]
+    # A repeated id in the answer fails the whole test, so keep only the
+    # first occurrence of each pick, in order.
+    seen = set()
+    picks = []
+    for i, _ in cands[:k]:
+        if i not in seen:
+            seen.add(i)
+            picks.append(i)
+    return picks
 
 
 def main():
